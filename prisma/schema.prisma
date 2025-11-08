@@ -1,0 +1,134 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String?   // Hashed password
+  gender        String?   // "male", "female", "other"
+  universityId  String?
+  university    University? @relation(fields: [universityId], references: [id])
+  role          String?   // "student" or "alumni"
+  emailVerified Boolean   @default(false)
+  idVerified    Boolean   @default(false)
+  emailVerificationToken String? @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  profile       Profile?
+  idVerification IDVerification?
+  sentRequests  StayRequest[] @relation("GuestRequests")
+  receivedRequests StayRequest[] @relation("HostRequests")
+  messages      Message[]
+  transactions  Transaction[]
+  reviewedVerifications IDVerification[] @relation("Reviewer")
+  
+  @@index([email])
+  @@index([universityId])
+}
+
+model University {
+  id        String   @id @default(cuid())
+  name      String
+  domain    String   @unique // e.g., "umass.edu"
+  verified  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  
+  users     User[]
+  
+  @@index([domain])
+}
+
+model Profile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio         String?
+  city        String?
+  state       String?
+  maxGuests   Int      @default(1)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([city, state])
+  @@index([isAvailable])
+}
+
+model IDVerification {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idImageUrl     String
+  status         String    @default("pending") // "pending", "approved", "rejected"
+  reviewedBy     String?
+  reviewer       User?     @relation("Reviewer", fields: [reviewedBy], references: [id])
+  reviewedAt     DateTime?
+  rejectionReason String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  
+  @@index([status])
+}
+
+model StayRequest {
+  id            String    @id @default(cuid())
+  guestId       String
+  guest         User      @relation("GuestRequests", fields: [guestId], references: [id], onDelete: Cascade)
+  hostId        String
+  host          User      @relation("HostRequests", fields: [hostId], references: [id], onDelete: Cascade)
+  status        String    @default("pending") // "pending", "accepted", "declined", "completed", "cancelled"
+  message       String?
+  numberOfGuests Int      @default(1)
+  requestedDates String?  // Optional dates in ISO format
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  messages      Message[]
+  transaction   Transaction?
+  
+  @@index([guestId])
+  @@index([hostId])
+  @@index([status])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  requestId String
+  request   StayRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime    @default(now())
+  
+  @@index([requestId])
+  @@index([senderId])
+}
+
+model Transaction {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stayRequestId   String      @unique
+  stayRequest     StayRequest @relation(fields: [stayRequestId], references: [id], onDelete: Cascade)
+  amount          Int         // Amount in cents
+  stripePaymentId String      @unique
+  status          String      @default("pending") // "pending", "completed", "failed", "refunded"
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  @@index([userId])
+  @@index([stripePaymentId])
+  @@index([status])
+}
+
